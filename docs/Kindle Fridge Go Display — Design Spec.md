@@ -10,7 +10,7 @@ An old Kindle on the fridge shows a passive Go display: one or two tsumego probl
 
 - Daily tsumego: 1–2 problems in the morning, solution in the evening.
 - Kifu replay through the day, from my own OGS games and pro games, with an irregular pace.
-- Device asleep overnight, with the evening's solution left on screen.
+- Screen blank and the device asleep overnight.
 - Runs unattended for weeks; content needs no persistence.
 
 **Non-goals**
@@ -43,12 +43,11 @@ The Kindle wakes every 10 minutes from 07:00 to 23:00 and sleeps overnight; the 
 | 07:00–10:00 | Today's problem(s) | Once; repeat wakes get the same image and skip the redraw |
 | 10:00–21:00 | Replay | 66 frames, one per 10-minute slot |
 | 21:00–23:00 | Solution(s) | Once |
-| 23:00–07:00 | Solution(s) left from the last wake, frontlight off | Device suspended; no wakes |
+| 23:00–07:00 | Blank, frontlight off | Device suspended; no wakes |
 
-- Kindle cron: `*/10 7-22 * * *`. The last wake (about 22:50) gets the solution, which then stays up overnight: e-ink holds the last image at zero power, and with the frontlight off it is only visible in room light.
-- The server has no blank screen. Before 10:00 it serves the problem, from 21:00 the solution, so a request at any hour gets a valid screen from the current day.
+- Kindle cron: `*/10 7-22 * * *`. The blank screen appears at the last wake (about 22:50), which is acceptable.
 - Cadence lives in one config value on each side (Pi frame count, Kindle cron) and is changed together. A mismatch only repeats or skips frames.
-- The Pi builds the day's content at 00:05 on that same day, so the build date is always "today" in Asia/Ho\_Chi\_Minh. Between 00:00 and 00:05 the previous day's folder is still live, which nobody sees because the Kindle is asleep.
+- The Pi builds the next day's content in the overnight window, starting 23:05.
 
 ## Screens and rendering rules
 
@@ -86,6 +85,10 @@ Every screen is a 1072 × 1448 portrait PNG, 8-bit grayscale, no alpha, quantise
 - Final frame adds the result, e.g. "Lee Sedol (White) wins by resignation".
 - SGF comments are not shown.
 
+**Blank screen (night)**
+
+- Plain white.
+
 ## Content sources and selection
 
 All picks come from the date plus a fixed seed, so nothing is stored and a day can be rebuilt exactly.
@@ -96,12 +99,12 @@ All picks come from the date plus a fixed seed, so nothing is stored and a day c
 | --- | --- | --- | --- |
 | Tsumego | [hjkl-vn/go-problems](https://github.com/hjkl-vn/go-problems), our fork of Go Game Guru's weekly problems: 420 problems, 140 each of easy, intermediate and hard, CC BY-NC-SA | All three levels mixed; must have a "Correct" branch (skips `heart-go-problem.sgf`) | Licences vary by collection; check before use |
 | Own games | OGS REST API, player 1182443: game list filtered nightly, the chosen game's SGF downloaded on demand and deleted with the day folder | 19×19, 150–350 moves | Saturdays and Sundays. Public games need no login. Never stored on the server |
-| Pro games | Prepared, permanent library on the Pi (collection to be chosen), e.g. [88,888 Japanese pro games](https://homepages.cwi.nl/~aeb/go/games), AlphaGo pack | 19×19, 150–350 moves | Monday to Friday; also the weekend fallback |
+| Pro games | Prepared, permanent library on the Pi: 337 games from Go Magic's AlphaGo (55) and Michael Redmond (195) packs and the Hikaru no Go games (87), built by `build_games.py` with content-hash filenames, a manifest and a weekday schedule. More collections can be added later; a candidate addition is the public-domain [CWI Japanese pro games](https://homepages.cwi.nl/~aeb/go/games/index.html) (90,000+) | 19×19, 150–350 moves | Monday to Friday; also the weekend fallback |
 
 **Selection**
 
 - Tsumego, paired by fit: each problem needs (rows + 1.5) line spacings of height, and two problems share one screen at a common spacing of at least 56 px when their heights sum to (1448 − 200) / 56 ≈ 22.3. Sort by height and pair with two pointers (tallest remaining with shortest that fits), which maximises the number of pairs; problems too wide to reach 56 px get single days. Shuffle the resulting days with a fixed seed. Over the 9,826 verified library problems this gives 5,081 days, 6.6% of them single, about 13.9 years. Day d shows cycle entry d mod length. Replaces the earlier rule, where day d showed `pool[2d mod n]` and `pool[(2d + 1) mod n]`. Sanderland problems stay private (book-derived content), on the Pi or in a private repo, not in the public fork.
-- Replay game, Monday to Friday: a pro game from the prepared library, by seeded shuffle and day index, like the tsumego schedule.
+- Replay game, Monday to Friday: `games[n mod len]` from the library's `schedule.json`, where n counts weekdays since 1970-01-01, so no game is skipped (337 games last about 15 months). The weekend fallback takes `games[len − 1 − (n mod len)]` from the other end of the list.
 - Replay game, Saturday and Sunday: one of my finished OGS games that passes every filter and has never been shown before. If OGS is unreachable or no unshown game qualifies, fall back to the day's pro game; a game is never repeated.
   - Source of candidates: the rating history (`/termination-api/player/1182443/v5-rating-history`), one request listing every rated game with end time, my rating, the opponent's rating, win/loss, `annulled` and result type. Only rated games appear there, which gives "ranked only".
   - Won, not annulled.
@@ -146,25 +149,25 @@ A late or missed Kindle wake just lands on a later frame; nothing is skipped on 
 
 ## Backend on the Pi 5
 
-One Docker container runs one Go process with two jobs: a daily builder that renders the whole day to PNG files just after midnight, and an HTTP server that serves the right file for the current time. Nothing is stored beyond the current day's folder.
+One Docker container runs two jobs: a nightly builder that renders the whole next day to PNG files, and a Go HTTP server that serves the right file for the current time. Nothing is stored beyond the current day's folder.
 
 &#91;embedded content: system overview · nightly build and daytime fetch\]
 
 **Stack**
 
 - Go, written by hand as a learning project: \`net/http\` for the API; \`image.Gray\` and \`image/png\` for output; fogleman/gg for drawing, with Inter TTF fonts embedded via \`go:embed\`; rooklift/sgf (or a hand-written capture routine) in place of `sgfmill` for SGF parsing. The Python prototype stays as the reference: Go output is compared against its PNGs for a fixed set of positions (the ko frame, the sacrifice solutions, a handicap game).
-- Scheduler: a goroutine in the server process with a timer to the next 00:05 (Asia/Ho\_Chi\_Minh), computed again after each run. It also builds once at start-up when `days/current` is missing or not today's date. `/rebuild` runs the same build function, and only one build runs at a time.
+- Scheduler: cron inside the container, or APScheduler in the app.
 - No database: a `manifest.json` per day describes the frames.
 
-**Daily build (00:05)**
+**Nightly build (23:05)**
 
 1. Pick today's problems and replay game (see Content sources).
 2. Fetch OGS games; on failure, use the pro pool.
-3. Render `problem.png`, `solution.png` and `replay_00.png` … `replay_65.png`, and write `manifest.json` with the date, each file's hash and the game's metadata.
-4. Write everything to `days/<date>/`. Then create a temporary symlink `days/current.tmp` → `<date>` and rename it over `days/current`. Renaming a symlink replaces it in one atomic step, which a directory rename cannot do: `rename(2)` fails when the target is a non-empty directory. Delete the previous day's folder only after the rename succeeds.
+3. Render `problem.png`, `solution.png`, `replay_00.png` … `replay_65.png`, `blank.png`, and write `manifest.json` with each file's hash and the game's metadata.
+4. Write everything to `days/<date>.tmp/`, then rename it to `days/current` in one step. Delete the previous day's folder only after the rename succeeds.
 5. A failed build leaves yesterday's folder live and logs the error.
 
-The server always reads through `days/current` and never computes the date itself to find files. A day is 68 PNGs plus the manifest, a few tens of KB each, roughly 3 MB.
+A day is about 69 files of a few tens of KB each, roughly 3 MB.
 
 **Endpoints**
 
@@ -199,7 +202,7 @@ Expected awake time per wake is about 5–15 seconds (estimate, to measure).
 | `TIMEZONE` | `Asia/Ho_Chi_Minh` |
 | `FULL_DISPLAY_REFRESH_RATE` | `4` |
 | `WIFI_TEST_IP` | The Pi's reserved IP |
-| `SLEEP_SCREEN_INTERVAL` | Above the overnight gap (e.g. `36000`), or the sleep-screen draw removed, so the solution is never drawn over; check against `dash.sh` |
+| `SLEEP_SCREEN_INTERVAL` | `3600` (stock); its "sleeping" screen replaced by a plain white image |
 
 **Changes to the stock client**
 
@@ -232,7 +235,7 @@ The Kindle and Pi tracks run in parallel and meet at the first end-to-end fetch.
 - [ ] Jailbreak (LanguageBreak, or WinterBreak2 if registered with saved Wi-Fi), hotfix, block OTA
 - [ ] KUAL and MRPI (classic KUAL if PEKI fails), SSH over Wi-Fi
 - [ ] Draw one test PNG by hand: confirm format, orientation, stock UI stays out of the way
-- [ ] Install kindle-dash with the schedule, frontlight off, sleep screen disabled
+- [ ] Install kindle-dash with the schedule, frontlight off, white sleep screen
 - [ ] Battery and awake-time reporting, failed-fetch marker, start-on-boot
 
 **Pi track**
@@ -241,7 +244,7 @@ The Kindle and Pi tracks run in parallel and meet at the first end-to-end fetch.
 - [ ] Replay pacing and frame rendering, current-position numbering and notes, final frame
 - [ ] Tsumego crop, two-problem layout rule, solution rendering
 - [ ] Content pools and seeded selection; OGS fetch with fallback
-- [ ] Daily build at 00:05 with atomic symlink swap; Go HTTP endpoints; static arm64 binary in a scratch image, Docker on LAN bind
+- [ ] Nightly build with atomic folder swap; Go HTTP endpoints; static arm64 binary in a scratch image, Docker on LAN bind
 
 **Then**
 
