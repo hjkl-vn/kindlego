@@ -78,7 +78,7 @@ Every screen is a 1072 × 1448 portrait PNG, 8-bit grayscale, no alpha, quantise
 
 **Replay frame (10:00–21:00)**
 
-- Header: a stone icon for each player's colour, name in bold, rank in grey; date and komi right-aligned.
+- Header: a stone icon for each player's colour, name in bold, rank in grey, then that player's captures so far in grey (e.g. "● Lee Sedol 9p · 12 captures", counted from the frame's last move, play captures only, not dead stones at scoring); date and komi right-aligned.
 - Full 19×19 board at 50 px per line (4.2 mm), coordinates on all four sides, centred horizontally, from y = 262 to 1162.
 - Footer: "Moves 76–79 of 180" in bold; notes below it in grey, wrapping onto further lines when needed.
 - Frame 0 includes handicap and setup stones (`AB`/`AW`).
