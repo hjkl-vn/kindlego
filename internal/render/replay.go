@@ -46,7 +46,7 @@ func DrawReplayFrame(frame ReplayFrame) *image.Gray {
 	drawPlayerLine(canvas, headerFirstRowPixels, Black, frame.Black)
 	drawPlayerLine(canvas, headerSecondRowPixels, White, frame.White)
 	rightPixels := float64(ScreenWidth - replayMarginPixels)
-	detailFace := fontFace(Regular, headerTextPixels)
+	detailFace := canvas.Face(Regular, headerTextPixels)
 	canvas.Text(rightPixels, headerFirstRowPixels, frame.Date, detailFace, Mid, AnchorRightMiddle)
 	canvas.Text(rightPixels, headerSecondRowPixels, fmt.Sprintf("Komi %g", frame.Komi), detailFace, Mid, AnchorRightMiddle)
 
@@ -56,13 +56,13 @@ func DrawReplayFrame(frame ReplayFrame) *image.Gray {
 		frame.Diagram, Sides{Left: true, Right: true, Top: true, Bottom: true})
 
 	rowPixels := float64(footerFirstRowPixels)
-	canvas.Text(replayMarginPixels, rowPixels, movesLabel(frame), fontFace(Bold, footerTextPixels), Ink, AnchorLeftMiddle)
+	canvas.Text(replayMarginPixels, rowPixels, movesLabel(frame), canvas.Face(Bold, footerTextPixels), Ink, AnchorLeftMiddle)
 	if frame.Result != "" {
 		rowPixels += 50
-		canvas.Text(replayMarginPixels, rowPixels, frame.Result, fontFace(SemiBold, footerTextPixels), Ink, AnchorLeftMiddle)
+		canvas.Text(replayMarginPixels, rowPixels, frame.Result, canvas.Face(SemiBold, footerTextPixels), Ink, AnchorLeftMiddle)
 	}
 
-	notesFace := fontFace(Regular, notesTextPixels)
+	notesFace := canvas.Face(Regular, notesTextPixels)
 	rowPixels += 48
 	for _, line := range wrapItems(frame.Notes, " · ", notesFace, ScreenWidth-2*replayMarginPixels) {
 		canvas.Text(replayMarginPixels, rowPixels, line, notesFace, Mid, AnchorLeftMiddle)
@@ -80,8 +80,8 @@ func drawPlayerLine(canvas *Canvas, rowPixels float64, stone Stone, player Playe
 		canvas.OutlinedCircle(stoneX, rowPixels, headerStoneRadiusPixels, Paper, Ink, 2.5)
 	}
 
-	nameFace := fontFace(Bold, headerTextPixels)
-	detailFace := fontFace(Regular, headerTextPixels)
+	nameFace := canvas.Face(Bold, headerTextPixels)
+	detailFace := canvas.Face(Regular, headerTextPixels)
 	xPixels := stoneX + headerStoneRadiusPixels + 16
 	canvas.Text(xPixels, rowPixels, player.Name, nameFace, Ink, AnchorLeftMiddle)
 	xPixels += TextWidth(player.Name+" ", nameFace)

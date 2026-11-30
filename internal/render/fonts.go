@@ -27,37 +27,40 @@ type faceKey struct {
 }
 
 var (
-	fontsMutex  sync.Mutex
+	parseMutex  sync.Mutex
 	parsedFonts = map[Weight]*opentype.Font{}
-	cachedFaces = map[faceKey]font.Face{}
 )
 
-// fontFace returns Inter at the given em size in screen pixels, scaled for
-// the supersampled canvas. Like the prototype, the scaled size is truncated
-// to whole pixels.
-func fontFace(weight Weight, sizePixels float64) font.Face {
-	fontsMutex.Lock()
-	defer fontsMutex.Unlock()
+func parsedFont(weight Weight) *opentype.Font {
+	parseMutex.Lock()
+	defer parseMutex.Unlock()
 
+	if parsed, ok := parsedFonts[weight]; ok {
+		return parsed
+	}
+	data, err := fontFiles.ReadFile(fmt.Sprintf("fonts/Inter-%s.ttf", weight))
+	if err != nil {
+		panic(fmt.Sprintf("render: font %s: %v", weight, err))
+	}
+	parsed, err := opentype.Parse(data)
+	if err != nil {
+		panic(fmt.Sprintf("render: font %s: %v", weight, err))
+	}
+	parsedFonts[weight] = parsed
+	return parsed
+}
+
+// Face returns Inter at the given em size in screen pixels, scaled for the
+// supersampled canvas. Like the prototype, the scaled size is truncated to
+// whole pixels. Faces hold scratch buffers, so each canvas keeps its own
+// and screens can render on separate goroutines.
+func (c *Canvas) Face(weight Weight, sizePixels float64) font.Face {
 	key := faceKey{weight, float64(int(sizePixels * supersample))}
-	if face, ok := cachedFaces[key]; ok {
+	if face, ok := c.faces[key]; ok {
 		return face
 	}
 
-	parsed, ok := parsedFonts[weight]
-	if !ok {
-		data, err := fontFiles.ReadFile(fmt.Sprintf("fonts/Inter-%s.ttf", weight))
-		if err != nil {
-			panic(fmt.Sprintf("render: font %s: %v", weight, err))
-		}
-		parsed, err = opentype.Parse(data)
-		if err != nil {
-			panic(fmt.Sprintf("render: font %s: %v", weight, err))
-		}
-		parsedFonts[weight] = parsed
-	}
-
-	face, err := opentype.NewFace(parsed, &opentype.FaceOptions{
+	face, err := opentype.NewFace(parsedFont(weight), &opentype.FaceOptions{
 		Size:    key.sizeSuperPixels,
 		DPI:     72,
 		Hinting: font.HintingNone,
@@ -65,6 +68,6 @@ func fontFace(weight Weight, sizePixels float64) font.Face {
 	if err != nil {
 		panic(fmt.Sprintf("render: font %s at %v px: %v", weight, key.sizeSuperPixels, err))
 	}
-	cachedFaces[key] = face
+	c.faces[key] = face
 	return face
 }

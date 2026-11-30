@@ -101,7 +101,7 @@ func DrawBoard(canvas *Canvas, region Region, leftPixels, topPixels, lineSpacing
 		}
 	}
 
-	labelFace := fontFace(Medium, max(19, lineSpacingPixels*0.36))
+	labelFace := canvas.Face(Medium, max(19, lineSpacingPixels*0.36))
 	labelOffsetPixels := lineSpacingPixels * 0.75
 	topLabelY := topPixels - labelOffsetPixels - beyond(atTopEdge)
 	bottomLabelY := bottomPixels + labelOffsetPixels + beyond(atBottomEdge)
@@ -156,6 +156,6 @@ func DrawBoard(canvas *Canvas, region Region, leftPixels, topPixels, lineSpacing
 			numberGrey = Paper
 		}
 		xPixels, yPixels := position(point)
-		canvas.Text(xPixels, yPixels, label, fontFace(SemiBold, lineSpacingPixels*sizeRatio), numberGrey, AnchorMiddle)
+		canvas.Text(xPixels, yPixels, label, canvas.Face(SemiBold, lineSpacingPixels*sizeRatio), numberGrey, AnchorMiddle)
 	}
 }

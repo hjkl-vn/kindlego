@@ -73,15 +73,15 @@ func drawProblem(canvas *Canvas, number int, problem Problem, blockTopPixels, li
 func drawCaption(canvas *Canvas, number int, caption string, leftPixels, centrePixels float64) {
 	badgeX := leftPixels + captionBadgeRadiusPixels
 	canvas.Circle(badgeX, centrePixels, captionBadgeRadiusPixels, Ink)
-	canvas.Text(badgeX, centrePixels, strconv.Itoa(number), fontFace(SemiBold, captionTextPixels*0.85), Paper, AnchorMiddle)
+	canvas.Text(badgeX, centrePixels, strconv.Itoa(number), canvas.Face(SemiBold, captionTextPixels*0.85), Paper, AnchorMiddle)
 
 	textLeftPixels := badgeX + captionBadgeRadiusPixels + 16
 	availablePixels := ScreenWidth - replayMarginPixels - textLeftPixels
 	sizePixels := float64(captionTextPixels)
-	face := fontFace(Regular, sizePixels)
+	face := canvas.Face(Regular, sizePixels)
 	for sizePixels > captionMinTextPixels && TextWidth(caption, face) > availablePixels {
 		sizePixels--
-		face = fontFace(Regular, sizePixels)
+		face = canvas.Face(Regular, sizePixels)
 	}
 	canvas.Text(textLeftPixels, centrePixels, caption, face, Ink, AnchorLeftMiddle)
 }

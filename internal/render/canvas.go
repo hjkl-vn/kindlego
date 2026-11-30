@@ -43,6 +43,7 @@ const (
 // for anti-aliasing.
 type Canvas struct {
 	context *gg.Context
+	faces   map[faceKey]font.Face
 }
 
 func NewCanvas() *Canvas {
@@ -50,7 +51,7 @@ func NewCanvas() *Canvas {
 	context.SetColor(color.Gray{Paper})
 	context.Clear()
 	context.SetLineCap(gg.LineCapButt)
-	return &Canvas{context: context}
+	return &Canvas{context: context, faces: map[faceKey]font.Face{}}
 }
 
 func (c *Canvas) Line(x1, y1, x2, y2, widthPixels float64, grey uint8) {

@@ -47,7 +47,7 @@ The Kindle wakes every 10 minutes from 07:00 to 23:00 and sleeps overnight; the 
 
 - Kindle cron: `*/10 7-22 * * *`. The blank screen appears at the last wake (about 22:50), which is acceptable.
 - Cadence lives in one config value on each side (Pi frame count, Kindle cron) and is changed together. A mismatch only repeats or skips frames.
-- The Pi builds the next day's content in the overnight window, starting 23:05.
+- The Pi builds each day's content at 00:05 that day (and at start-up when the live day is missing or stale).
 
 ## Screens and rendering rules
 
@@ -158,18 +158,18 @@ One Docker container runs two jobs: a nightly builder that renders the whole nex
 **Stack**
 
 - Go, written by hand as a learning project: \`net/http\` for the API; \`image.Gray\` and \`image/png\` for output; fogleman/gg for drawing, with Inter TTF fonts embedded via \`go:embed\`; rooklift/sgf (or a hand-written capture routine) in place of `sgfmill` for SGF parsing. The Python prototype stays as the reference: Go output is compared against its PNGs for a fixed set of positions (the ko frame, the sacrifice solutions, a handicap game).
-- Scheduler: cron inside the container, or APScheduler in the app.
+- Scheduler: a goroutine with a timer in the server process; `POST /rebuild` calls the same build, one at a time.
 - No database: a `manifest.json` per day describes the frames.
 
-**Nightly build (23:05)**
+**Daily build (00:05)**
 
 1. Pick today's problems and replay game (see Content sources).
 2. Fetch OGS games; on failure, use the pro pool.
-3. Render `problem.png`, `solution.png`, `replay_00.png` … `replay_65.png`, `blank.png`, and write `manifest.json` with each file's hash and the game's metadata.
-4. Write everything to `days/<date>.tmp/`, then rename it to `days/current` in one step. Delete the previous day's folder only after the rename succeeds.
-5. A failed build leaves yesterday's folder live and logs the error.
+3. Render `problem.png`, `solution.png` and `replay_00.png` … `replay_65.png` on up to 4 workers, and write `manifest.json` with each file's SHA-256, the problem ids, the game's metadata and its chunk sizes.
+4. Write everything to `days/<date>_<HHMMSS>.partial/` and rename it to `days/<date>_<HHMMSS>/` (the build time keeps a same-day rebuild from touching the live folder). Then point the `days/current` symlink at it by renaming a new symlink over the old one, so readers see one day or the other, never a mix. Delete every other folder only after the swap.
+5. A failed build leaves the live day in place, logs the error and retries every 15 minutes.
 
-A day is about 69 files of a few tens of KB each, roughly 3 MB.
+A day is 68 PNGs plus the manifest, about 2.8 MB, built in about 10 s on a 12-core laptop.
 
 **Endpoints**
 

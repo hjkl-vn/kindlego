@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"hjkl.vn/kindlego/internal/api"
+	"hjkl.vn/kindlego/internal/daily"
 )
 
 func main() {
@@ -37,6 +38,9 @@ func run(log *slog.Logger) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	builder := daily.NewBuilder(dataDir, log)
+	go builder.Run(ctx, loc)
 
 	errs := make(chan error, 1)
 	go func() {

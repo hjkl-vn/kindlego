@@ -6,7 +6,7 @@ import (
 )
 
 func TestWrapItems(t *testing.T) {
-	face := fontFace(Regular, notesTextPixels)
+	face := NewCanvas().Face(Regular, notesTextPixels)
 	items := []string{"160, 166 at 171", "158 at E4", "175 pass"}
 
 	if got := wrapItems(items, " · ", face, 2000); !reflect.DeepEqual(got, []string{"160, 166 at 171 · 158 at E4 · 175 pass"}) {
