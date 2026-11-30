@@ -3,6 +3,7 @@ package build
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/rooklift/sgf"
 	"hjkl.vn/kindlego/internal/kifu"
@@ -88,11 +89,30 @@ func Problem(entry tsumego.Entry, sgfText string) (render.Problem, error) {
 		return render.Problem{}, fmt.Errorf("build: problem %s: %w", entry.ID, err)
 	}
 	return render.Problem{
-		Region: render.Region{
-			MinRow: entry.Crop[0], MaxRow: entry.Crop[1],
-			MinCol: entry.Crop[2], MaxCol: entry.Crop[3],
-		},
+		Region:  cropRegion(entry),
 		Diagram: diagramFromStones(boardStones(board), nil),
 		Caption: entry.Title,
 	}, nil
+}
+
+// Solution builds the panel shown at 21:00 in place of Problem: same crop,
+// the first correct line in book style, and "Solution" plus any notes as
+// the caption.
+func Solution(entry tsumego.Entry, sgfText string) (render.Problem, error) {
+	solution, err := tsumego.BookSolution(sgfText)
+	if err != nil {
+		return render.Problem{}, fmt.Errorf("build: solution %s: %w", entry.ID, err)
+	}
+	return render.Problem{
+		Region:  cropRegion(entry),
+		Diagram: diagramFromStones(solution.Stones, solution.Numbers),
+		Caption: strings.Join(append([]string{"Solution"}, solution.Notes...), " · "),
+	}, nil
+}
+
+func cropRegion(entry tsumego.Entry) render.Region {
+	return render.Region{
+		MinRow: entry.Crop[0], MaxRow: entry.Crop[1],
+		MinCol: entry.Crop[2], MaxCol: entry.Crop[3],
+	}
 }

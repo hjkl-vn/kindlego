@@ -95,3 +95,27 @@ func TestProblem(t *testing.T) {
 		t.Errorf("Caption = %q", problem.Caption)
 	}
 }
+
+func TestSolution(t *testing.T) {
+	entry := tsumego.Entry{ID: "abc", Title: "Book · 12", Crop: [4]int{14, 18, 0, 5}}
+	panel, err := Solution(entry, `(;SZ[19]AB[ac][bb]AW[ba];B[aa];W[ab];B[cc];W[dd];B[aa]C[Correct])`)
+	if err != nil {
+		t.Fatalf("Solution: %v", err)
+	}
+
+	if want := "Solution · 5 at 1"; panel.Caption != want {
+		t.Errorf("Caption = %q; want %q", panel.Caption, want)
+	}
+	if want := (render.Region{MinRow: 14, MaxRow: 18, MinCol: 0, MaxCol: 5}); panel.Region != want {
+		t.Errorf("Region = %+v; want %+v", panel.Region, want)
+	}
+	sacrifice := render.Point{Row: 18, Col: 0}
+	if panel.Diagram.Stones[sacrifice] != render.Black || panel.Diagram.Numbers[sacrifice] != 1 {
+		t.Errorf("A19 = %v numbered %d; want the black sacrifice numbered 1",
+			panel.Diagram.Stones[sacrifice], panel.Diagram.Numbers[sacrifice])
+	}
+
+	if _, err := Solution(entry, `(;SZ[19];B[aa]C[Wrong])`); err == nil {
+		t.Error("no correct line: want error")
+	}
+}

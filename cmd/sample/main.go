@@ -1,5 +1,5 @@
-// Command sample renders one day's problem page and one replay frame to PNG
-// files, for checking the renderer by eye.
+// Command sample renders one day's problem and solution pages and one replay
+// frame to PNG files, for checking the renderer by eye.
 package main
 
 import (
@@ -35,11 +35,13 @@ func main() {
 		log.Fatal(err)
 	}
 
-	problemPage, err := problemPage(*dataDir, date)
-	if err != nil {
-		log.Fatal(err)
+	for name, makePanel := range map[string]panelBuilder{"problem.png": build.Problem, "solution.png": build.Solution} {
+		page, err := tsumegoPage(*dataDir, date, makePanel)
+		if err != nil {
+			log.Fatal(err)
+		}
+		writePNG(filepath.Join(*outDir, name), page)
 	}
-	writePNG(filepath.Join(*outDir, "problem.png"), problemPage)
 
 	frame, index, err := replayFrame(*dataDir, *gameID, date, *frameIndex)
 	if err != nil {
@@ -48,7 +50,9 @@ func main() {
 	writePNG(filepath.Join(*outDir, fmt.Sprintf("replay_%02d.png", index)), render.DrawReplayFrame(frame))
 }
 
-func problemPage(dataDir string, date time.Time) (image.Image, error) {
+type panelBuilder func(tsumego.Entry, string) (render.Problem, error)
+
+func tsumegoPage(dataDir string, date time.Time, makePanel panelBuilder) (image.Image, error) {
 	libraryDir := filepath.Join(dataDir, "tsumego")
 	manifest, err := tsumego.LoadManifest(filepath.Join(libraryDir, "manifest.json"))
 	if err != nil {
@@ -66,7 +70,7 @@ func problemPage(dataDir string, date time.Time) (image.Image, error) {
 		if err != nil {
 			return nil, err
 		}
-		problem, err := build.Problem(manifest[id], string(sgfText))
+		problem, err := makePanel(manifest[id], string(sgfText))
 		if err != nil {
 			return nil, err
 		}
