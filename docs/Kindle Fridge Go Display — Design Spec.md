@@ -221,11 +221,11 @@ kindle-dash was written for the Kindle 4 NT; its behaviour on a PW3 is untested.
 
 Everything reaches the server through a Cloudflare tunnel; nothing on the Pi listens on the LAN. The router offers no DHCP reservation, so the Pi's LAN address can change, and a public hostname is the only stable address the Kindle can use.
 
-- A `cloudflared` container dials out to Cloudflare and routes a public hostname to the server. The server's port is published on the Pi's loopback only, for checks from a shell on the Pi.
+- The Pi's existing `cloudflared` systemd service carries the tunnel; the public hostname routes to `http://localhost:8080`. The server's container publishes its port on the Pi's loopback only, so the tunnel is the only way in from the network.
 - Cloudflare Access protects the whole hostname and is set up before the route. Two policies: people allowed by email (one-time code) for `/preview`, `/health` and `/rebuild`; the Kindle allowed by a service token, sent as `CF-Access-Client-Id` and `CF-Access-Client-Secret` headers on each fetch.
 - The Kindle fetches over HTTPS. Its firmware may carry an outdated certificate bundle; if its curl rejects Cloudflare's certificate, kindle-dash ships a current `cacert.pem` and passes `--cacert`. Bot Fight Mode stays off for the domain so the Kindle's curl is not challenged.
 - The display needs the internet: when it is down, the Kindle keeps its last image and shows the failed-fetch marker.
-- Two secrets: the tunnel token in `.env` on the Pi (gitignored) and the Access service token on the Kindle. OGS games are still fetched as public data without a login.
+- One project secret: the Access service token on the Kindle. The tunnel's own credentials belong to the existing `cloudflared` service, outside this project. OGS games are still fetched as public data without a login.
 - No Tailscale.
 
 ## Build order

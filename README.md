@@ -22,11 +22,12 @@ missing any screen; after that it builds at 00:05 every day.
 
 ## How it is reached
 
-The server listens only on the Pi's loopback address. Everything else, the
-Kindle included, comes in through a Cloudflare tunnel: a `cloudflared` container
-dials out to Cloudflare, which routes a public hostname (e.g. `go.example.com`)
-to the server behind Cloudflare Access. The Pi's LAN address never matters, so
-no DHCP reservation is needed, and nothing on the Pi is published to the LAN.
+The server listens only on the Pi's loopback address (`127.0.0.1:8080`).
+Everything else, the Kindle included, comes in through the Cloudflare tunnel
+that already runs on the Pi as a `cloudflared` systemd service: Cloudflare routes
+a public hostname (e.g. `go.example.com`) to `http://localhost:8080` behind
+Cloudflare Access. The Pi's LAN address never matters, so no DHCP reservation is
+needed, and nothing on the Pi is published to the LAN.
 
 Access lets in two kinds of client:
 
@@ -48,8 +49,7 @@ The steps below use `/srv/kindlego` on the Pi, `pi` as its SSH host and
 
 ### 1. Cloudflare (dashboard, once)
 
-1. **Tunnel.** Zero Trust → Networks → Tunnels: create a tunnel of type
-   Cloudflared and copy its token.
+1. **Tunnel.** Use the tunnel the Pi's `cloudflared` service already runs.
 2. **Service token for the Kindle.** Zero Trust → Access → Service credentials:
    create a service token and copy its Client ID and Client Secret (the secret is
    shown once).
@@ -58,8 +58,20 @@ The steps below use `/srv/kindlego` on the Pi, `pi` as its SSH host and
    with two policies:
    - action *Allow*, include *Emails*: your address (people);
    - action *Service Auth*, include *Service Token*: the token from step 2 (the Kindle).
-4. **Route.** In the tunnel, add the public hostname `go.example.com` with
-   service `http://kindlego:8080` (the compose service name).
+4. **Route.** Add the public hostname `go.example.com` with service
+   `http://localhost:8080` to that tunnel:
+   - remotely managed tunnel (token install): Zero Trust → Networks → Tunnels →
+     your tunnel → Public Hostname;
+   - locally managed tunnel (`/etc/cloudflared/config.yml`): add an ingress rule
+     above the final catch-all, then `sudo systemctl restart cloudflared`:
+
+     ```yaml
+     ingress:
+       - hostname: go.example.com
+         service: http://localhost:8080
+       # ... existing rules, ending with the catch-all
+       - service: http_status:404
+     ```
 5. **Bot protection.** If Bot Fight Mode is on for the domain (Security → Bots),
    turn it off: it challenges non-browser clients like the Kindle's curl, and on
    the free plan it cannot be skipped for one hostname.
@@ -88,20 +100,14 @@ The steps below use `/srv/kindlego` on the Pi, `pi` as its SSH host and
    especially with `--delete`, would overwrite or remove the Pi's `days/` and
    `shown_games.json`.
 
-4. Put the tunnel token in `/srv/kindlego/.env` (gitignored; compose refuses to
-   start without it). Anyone with it can run your tunnel, so keep it private:
-
-   ```sh
-   echo 'TUNNEL_TOKEN=eyJh...' > /srv/kindlego/.env
-   chmod 600 /srv/kindlego/.env
-   ```
-
-5. Build and start:
+4. Build and start. If something else on the Pi already uses port 8080, change
+   the host side of `127.0.0.1:8080:8080` in `docker-compose.yaml` and the
+   tunnel's service URL to match.
 
    ```sh
    cd /srv/kindlego
    docker compose up -d --build       # the first build on the Pi takes a few minutes
-   docker compose logs -f             # wait for "day built" and "Registered tunnel connection"
+   docker compose logs -f             # wait for "day built", then Ctrl-C
    ```
 
    To build on a laptop instead: `docker buildx build --platform linux/arm64 -t
@@ -145,7 +151,8 @@ copy a current bundle (`https://curl.se/ca/cacert.pem`) to the Kindle and add
 - Code: `cd /srv/kindlego && git pull && docker compose up -d --build`.
 - Libraries: the `rsync` and `chown` from step 2.3, then rebuild today if its
   content should change, from the Pi: `curl -X POST localhost:8080/rebuild`.
-- Logs: `docker compose logs --tail 100 kindlego` (or `cloudflared`).
+- Logs: `docker compose logs --tail 100` for the server,
+  `journalctl -u cloudflared -n 100` for the tunnel.
 
 ## Environment
 

@@ -4,24 +4,11 @@ services:
     image: kindlego:latest
     restart: unless-stopped
     ports:
-      # Loopback only, for checks from a shell on the Pi. Everything else,
-      # the Kindle included, comes in through the tunnel below.
+      # Loopback only. The Pi's own cloudflared service routes the public
+      # hostname to http://localhost:8080; nothing is published to the LAN.
       - "127.0.0.1:8080:8080"
     volumes:
       - ./data:/data
     environment:
       TZ_NAME: Asia/Ho_Chi_Minh
     stop_grace_period: 10s
-
-  # The only way in from the network. It dials out to Cloudflare, which routes
-  # the public hostname to http://kindlego:8080 behind Cloudflare Access; the
-  # hostname and Access policies live in the Cloudflare dashboard.
-  cloudflared:
-    image: cloudflare/cloudflared:2026.11.0
-    restart: unless-stopped
-    command: tunnel --no-autoupdate run
-    environment:
-      # From .env next to this file; never commit it.
-      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in .env to the tunnel token from the Cloudflare dashboard}
-    depends_on:
-      - kindlego
