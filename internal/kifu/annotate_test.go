@@ -79,6 +79,18 @@ func TestAnnotate(t *testing.T) {
 	}
 }
 
+func TestAnnotatePassesComeLast(t *testing.T) {
+	game, err := ParseSGF(`(;SZ[19];B[pp];W[];B[aa];W[ba];B[qq];W[ab])`)
+	if err != nil {
+		t.Fatalf("ParseSGF: %v", err)
+	}
+
+	want := []string{"3 at A19", "2 pass"}
+	if got := game.Annotate(0, 6).Notes; !reflect.DeepEqual(got, want) {
+		t.Errorf("Notes = %q; want %q", got, want)
+	}
+}
+
 func TestAnnotateOutOfRange(t *testing.T) {
 	tests := []struct {
 		name     string

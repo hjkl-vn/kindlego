@@ -12,7 +12,7 @@ import (
 // following the spec's current-position rule.
 type Annotation struct {
 	Numbers map[string]int // SGF point -> move number drawn on its stone
-	Notes   []string       // ordered by the first move each note mentions
+	Notes   []string       // point notes by first move, then passes, as in the prototype
 }
 
 func (g *Game) Annotate(from, to int) Annotation {
@@ -31,10 +31,11 @@ func (g *Game) Annotate(from, to int) Annotation {
 	}
 
 	annotation := Annotation{Numbers: map[string]int{}}
+	var passNotes []string
 	for moveNumber := from + 1; moveNumber <= to; moveNumber++ {
 		point := g.Moves[moveNumber-1].Point
 		if point == "" {
-			annotation.Notes = append(annotation.Notes, fmt.Sprintf("%d pass", moveNumber))
+			passNotes = append(passNotes, fmt.Sprintf("%d pass", moveNumber))
 			continue
 		}
 
@@ -59,6 +60,7 @@ func (g *Game) Annotate(from, to int) Annotation {
 		}
 	}
 
+	annotation.Notes = append(annotation.Notes, passNotes...)
 	return annotation
 }
 
