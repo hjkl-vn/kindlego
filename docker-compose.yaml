@@ -1,0 +1,14 @@
+services:
+  kindlego:
+    build: .
+    image: kindlego:latest
+    restart: unless-stopped
+    ports:
+      # Bind to the Pi's LAN address only. Docker's published ports bypass
+      # ufw, so the bind address is what keeps the service off other networks.
+      - "${LAN_IP:?set LAN_IP to the Pi's LAN address, e.g. LAN_IP=192.168.1.20}:8080:8080"
+    volumes:
+      - ./data:/data
+    environment:
+      TZ_NAME: Asia/Ho_Chi_Minh
+    stop_grace_period: 10s

@@ -3,6 +3,9 @@
 .codegraph
 .git
 .gitignore
+.dockerignore
 LICENSE
+Dockerfile
 docker-compose.yaml
 docs/
+data/

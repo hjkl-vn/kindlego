@@ -2,6 +2,8 @@ package daily
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -44,6 +46,13 @@ func TestIsStale(t *testing.T) {
 	}
 	if builder.isStale(time.UTC) {
 		t.Error("today live: want fresh")
+	}
+
+	if err := os.Remove(filepath.Join(builder.daysDir(), CurrentLink, "problem.png")); err != nil {
+		t.Fatal(err)
+	}
+	if !builder.isStale(time.UTC) {
+		t.Error("today live but a screen deleted: want stale")
 	}
 }
 

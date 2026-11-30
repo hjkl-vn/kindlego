@@ -2,6 +2,8 @@ package daily
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"time"
 )
 
@@ -21,13 +23,20 @@ func nextBuildTime(now time.Time, loc *time.Location) time.Time {
 	return next
 }
 
-// isStale reports whether the live day is missing or older than today in loc.
+// isStale reports whether the live day is missing, older than today in
+// loc, or missing any of the screens its manifest lists.
 func (b *Builder) isStale(loc *time.Location) bool {
 	manifest, err := ReadCurrentManifest(b.dataDir)
-	if err != nil {
+	if err != nil || manifest.Date != b.now().In(loc).Format(time.DateOnly) {
 		return true
 	}
-	return manifest.Date != b.now().In(loc).Format(time.DateOnly)
+	for name := range manifest.Files {
+		if _, err := os.Stat(filepath.Join(b.daysDir(), CurrentLink, name)); err != nil {
+			b.log.Warn("live day is missing a screen", "name", name)
+			return true
+		}
+	}
+	return false
 }
 
 // Run builds today at start-up when the live day is stale, then every day
