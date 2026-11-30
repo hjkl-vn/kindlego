@@ -17,7 +17,7 @@ An old Kindle on the fridge shows a passive Go display: one or two tsumego probl
 
 - Any interaction on the Kindle: no touch input, no solving on device, no playing moves. The phone is the interactive Go client.
 - An OGS client, or OGS credentials on the Kindle.
-- Precise timing, Tailscale, remote access from outside the LAN.
+- Precise timing, Tailscale.
 
 ## Hardware and constraints
 
@@ -30,7 +30,7 @@ The device is a Kindle Paperwhite 3 (7th gen) on firmware 5.16.2.1.1, which stay
 | Architecture | Soft-float (hard-float starts at 5.16.3) | Install soft-float builds of every extension |
 | Display | 1072 × 1448 px, 300 ppi, \~16 grey levels (approximate, to confirm on device) | Render target size and palette |
 | Power | Internal battery, on battery not USB | Wi-Fi time per wake is the battery budget |
-| Server | Raspberry Pi 5 on the same LAN | Renders everything; the Kindle only draws PNGs |
+| Server | Raspberry Pi 5 at home, reached through a Cloudflare tunnel | Renders everything; the Kindle only draws PNGs |
 
 Known PW3 risk: KUAL can fail with "Application Error" after jailbreak; the reported fix is swapping the PEKI KUAL for the classic KUAL.
 
@@ -189,7 +189,7 @@ The client is [kindle-dash](https://github.com/pascalw/kindle-dash), adapted: wa
 **Wake cycle**
 
 1. The real-time clock wakes the device.
-2. Wi-Fi reconnects; reachability is checked against the Pi.
+2. Wi-Fi reconnects; reachability is checked against a public address.
 3. `GET /screen.png?battery=<pct>&awake=<s>`; skip the draw when the `ETag` matches the last image.
 4. Draw with a partial refresh, and a full refresh every 4th draw against ghosting.
 5. Compute the next wake and suspend.
@@ -203,7 +203,7 @@ Expected awake time per wake is about 5–15 seconds (estimate, to measure).
 | `REFRESH_SCHEDULE` | `*/10 7-22 * * *` |
 | `TIMEZONE` | `Asia/Ho_Chi_Minh` |
 | `FULL_DISPLAY_REFRESH_RATE` | `4` |
-| `WIFI_TEST_IP` | The Pi's reserved IP |
+| `WIFI_TEST_IP` | A public address such as `1.1.1.1` (the Pi's LAN address is not fixed) |
 | `SLEEP_SCREEN_INTERVAL` | `3600` (stock); its "sleeping" screen replaced by a plain white image |
 
 **Changes to the stock client**
@@ -219,14 +219,14 @@ kindle-dash was written for the Kindle 4 NT; its behaviour on a PW3 is untested.
 
 ## Networking and security
 
-The Kindle fetches over plain HTTP on the home LAN, so the display keeps working without internet. People reach the same server from outside through a Cloudflare tunnel behind Cloudflare Access; the Kindle never uses it.
+Everything reaches the server through a Cloudflare tunnel; nothing on the Pi listens on the LAN. The router offers no DHCP reservation, so the Pi's LAN address can change, and a public hostname is the only stable address the Kindle can use.
 
-- The Pi gets a fixed IP through a DHCP reservation; the Kindle fetches by IP, not hostname. Both must be on the same subnet, not a guest network or one with client isolation.
-- Publish the container on the LAN address only, e.g. `-p 192.168.x.y:8080:8080`, never `0.0.0.0`. Docker's published ports bypass `ufw` by default, so the bind address is what keeps it private.
-- HTTP rather than HTTPS for the Kindle, since the firmware may have an outdated certificate bundle; the LAN path avoids the question.
-- Remote access (hybrid): a `cloudflared` container, behind a compose profile, dials out to Cloudflare and routes a public hostname to the server for `/preview`, `/health` and `/rebuild`. A Cloudflare Access policy allowing only the owner's email protects the whole hostname and is set up before the route. No Tailscale.
-- One secret: the tunnel token, kept in `.env` on the Pi (gitignored). OGS games are still fetched as public data without a login.
-- `/rebuild` is reachable by anything on the LAN, and from outside only through Access; acceptable for a home network.
+- A `cloudflared` container dials out to Cloudflare and routes a public hostname to the server. The server's port is published on the Pi's loopback only, for checks from a shell on the Pi.
+- Cloudflare Access protects the whole hostname and is set up before the route. Two policies: people allowed by email (one-time code) for `/preview`, `/health` and `/rebuild`; the Kindle allowed by a service token, sent as `CF-Access-Client-Id` and `CF-Access-Client-Secret` headers on each fetch.
+- The Kindle fetches over HTTPS. Its firmware may carry an outdated certificate bundle; if its curl rejects Cloudflare's certificate, kindle-dash ships a current `cacert.pem` and passes `--cacert`. Bot Fight Mode stays off for the domain so the Kindle's curl is not challenged.
+- The display needs the internet: when it is down, the Kindle keeps its last image and shows the failed-fetch marker.
+- Two secrets: the tunnel token in `.env` on the Pi (gitignored) and the Access service token on the Kindle. OGS games are still fetched as public data without a login.
+- No Tailscale.
 
 ## Build order
 
@@ -246,7 +246,7 @@ The Kindle and Pi tracks run in parallel and meet at the first end-to-end fetch.
 - [ ] Replay pacing and frame rendering, current-position numbering and notes, final frame
 - [ ] Tsumego crop, two-problem layout rule, solution rendering
 - [ ] Content pools and seeded selection; OGS fetch with fallback
-- [ ] Nightly build with atomic folder swap; Go HTTP endpoints; static arm64 binary in a scratch image, Docker on LAN bind
+- [ ] Nightly build with atomic folder swap; Go HTTP endpoints; static arm64 binary in a scratch image, Docker behind a Cloudflare tunnel
 
 **Then**
 

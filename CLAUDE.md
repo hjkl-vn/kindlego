@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Go backend for a passive Go (the board game) display on a jailbroken Kindle Paperwhite 3 on the fridge. A Raspberry Pi 5 on the LAN renders every screen as a PNG; the Kindle (running an adapted kindle-dash) wakes every 10 minutes from 07:00 to 23:00, fetches `/screen.png`, draws it, and suspends. The Kindle has no logic beyond that: all scheduling decisions happen on the Pi from its own clock.
+Go backend for a passive Go (the board game) display on a jailbroken Kindle Paperwhite 3 on the fridge. A Raspberry Pi 5 at home renders every screen as a PNG; the Kindle (running an adapted kindle-dash) wakes every 10 minutes from 07:00 to 23:00, fetches `/screen.png`, draws it, and suspends. The Kindle has no logic beyond that: all scheduling decisions happen on the Pi from its own clock.
 
 The full design lives in `docs/Kindle Fridge Go Display — Design Spec.md`. Read it before implementing rendering, selection, pacing or endpoints; it specifies exact pixel layouts, numbering rules, and algorithms. The project is early: only the HTTP server skeleton exists.
 
@@ -35,4 +35,4 @@ Planned design (from the spec) that new code should fit into:
 - **Endpoints**: `GET /screen.png?battery=&awake=` (ETag = file hash; battery < 15 returns a "charge me" screen), `GET /preview`, `GET /health`, `POST /rebuild`.
 - **Output format**: 1072 x 1448 portrait, 8-bit grayscale (`image.Gray`), no alpha, 16 grey levels, drawn at 4x and downscaled for anti-aliasing. Coordinates in A19 format (columns skip I).
 - **Planned stack**: `net/http`, `image/png`, fogleman/gg with Inter fonts embedded via `go:embed`, rooklift/sgf (or a hand-written capture routine). A Python prototype (Pillow + sgfmill) is the reference renderer; Go output is compared against its PNGs.
-- **Deployment**: static arm64 binary in a scratch image; Docker port bound to the Pi's LAN IP only, and the Kindle fetches over plain HTTP on the LAN. An optional `cloudflared` container (compose profile `tunnel`) gives people remote `/preview`, `/health`, `/rebuild` behind Cloudflare Access; its token in `.env` is the only secret (OGS data is fetched publicly).
+- **Deployment**: static arm64 binary in a scratch image. Everything, the Kindle included, reaches the server through a `cloudflared` container behind Cloudflare Access (people by email, the Kindle by service token headers, over HTTPS); the server port is published on loopback only, because the Pi has no DHCP reservation. Secrets: the tunnel token in `.env` on the Pi and the service token on the Kindle (OGS data is fetched publicly).

@@ -20,6 +20,21 @@ The libraries are prepared offline and copied to the Pi. On start-up the server
 builds today right away if `days/current` is missing, from an earlier date, or
 missing any screen; after that it builds at 00:05 every day.
 
+## How it is reached
+
+The server listens only on the Pi's loopback address. Everything else, the
+Kindle included, comes in through a Cloudflare tunnel: a `cloudflared` container
+dials out to Cloudflare, which routes a public hostname (e.g. `go.example.com`)
+to the server behind Cloudflare Access. The Pi's LAN address never matters, so
+no DHCP reservation is needed, and nothing on the Pi is published to the LAN.
+
+Access lets in two kinds of client:
+
+- people, after an email one-time code: `/preview`, `/health`, `/rebuild`;
+- the Kindle, with a service token sent as two headers on each fetch.
+
+The display needs the internet: if it is down, the Kindle keeps its last image.
+
 ## Deploy on the Pi
 
 The image is a static binary in `scratch` (about 5 MB for arm64), running as
@@ -28,104 +43,109 @@ the problem and game libraries are kept out of Git (`data/.gitignore`) and out o
 the image (`.dockerignore`), and reach the container only through the `data/`
 volume mount. Copy them to the Pi yourself.
 
-The steps below use `/srv/kindlego` on the Pi and `pi` as its SSH host.
+The steps below use `/srv/kindlego` on the Pi, `pi` as its SSH host and
+`go.example.com` as the public hostname.
 
-1. Put the code on the Pi. Either clone this repository there, or, if you build
-   the image elsewhere (step 3), copy just the compose file:
+### 1. Cloudflare (dashboard, once)
+
+1. **Tunnel.** Zero Trust → Networks → Tunnels: create a tunnel of type
+   Cloudflared and copy its token.
+2. **Service token for the Kindle.** Zero Trust → Access → Service credentials:
+   create a service token and copy its Client ID and Client Secret (the secret is
+   shown once).
+3. **Access application, before the route**, so the hostname is never public:
+   Access → Applications → add a self-hosted application for `go.example.com`
+   with two policies:
+   - action *Allow*, include *Emails*: your address (people);
+   - action *Service Auth*, include *Service Token*: the token from step 2 (the Kindle).
+4. **Route.** In the tunnel, add the public hostname `go.example.com` with
+   service `http://kindlego:8080` (the compose service name).
+5. **Bot protection.** If Bot Fight Mode is on for the domain (Security → Bots),
+   turn it off: it challenges non-browser clients like the Kindle's curl, and on
+   the free plan it cannot be skipped for one hostname.
+
+### 2. The Pi
+
+1. Install Docker Engine with the compose plugin, and check the clock is
+   synchronised (`timedatectl`): the Pi's clock picks the screen.
+
+2. Put the code there:
 
    ```sh
-   ssh pi 'sudo mkdir -p /srv/kindlego/data && sudo chown "$USER" /srv/kindlego'
-   scp docker-compose.yaml pi:/srv/kindlego/
+   ssh pi 'sudo mkdir -p /srv/kindlego && sudo chown "$USER" /srv/kindlego'
+   ssh pi 'git clone https://github.com/hjkl-vn/kindlego.git /srv/kindlego'
    ```
 
-2. Copy the libraries into `/srv/kindlego/data/`, then let the container's user
-   write there (it creates `days/` and `shown_games.json`):
+3. Copy the libraries from your laptop and let the container's user write there
+   (it creates `days/` and `shown_games.json`):
 
    ```sh
    rsync -a data/tsumego data/pro_games pi:/srv/kindlego/data/
    ssh pi 'sudo chown -R 65532:65532 /srv/kindlego/data'
    ```
 
-   `scp -r data/tsumego data/pro_games pi:/srv/kindlego/data/` works too, but
-   rsync copies only what changed when you update a library later. Copy the two
-   library folders by name: syncing the whole `data/` folder, especially with
-   `--delete`, would overwrite or remove the Pi's `days/` and `shown_games.json`.
-   After updating a library, run the `chown` again and `POST /rebuild` (step 4)
-   if today's content should change.
+   Copy the two library folders by name: syncing the whole `data/` folder,
+   especially with `--delete`, would overwrite or remove the Pi's `days/` and
+   `shown_games.json`.
 
-3. Build and start, binding to the Pi's LAN address only. Docker's published
-   ports bypass ufw, so the bind address is what keeps the service private;
-   compose refuses to start without `LAN_IP`.
-
-   Set `LAN_IP` once in `/srv/kindlego/.env` (gitignored; compose reads it):
+4. Put the tunnel token in `/srv/kindlego/.env` (gitignored; compose refuses to
+   start without it). Anyone with it can run your tunnel, so keep it private:
 
    ```sh
-   echo 'LAN_IP=192.168.1.20' > /srv/kindlego/.env
+   echo 'TUNNEL_TOKEN=eyJh...' > /srv/kindlego/.env
+   chmod 600 /srv/kindlego/.env
    ```
 
-   Then, on the Pi from a clone of this repository:
+5. Build and start:
 
    ```sh
    cd /srv/kindlego
-   docker compose up -d --build
+   docker compose up -d --build       # the first build on the Pi takes a few minutes
+   docker compose logs -f             # wait for "day built" and "Registered tunnel connection"
    ```
 
-   Or build on a laptop and copy the image over, then start it on the Pi without
-   `--build` (compose uses the loaded `kindlego:latest`):
+   To build on a laptop instead: `docker buildx build --platform linux/arm64 -t
+   kindlego:latest --load .`, then `docker save kindlego:latest | ssh pi docker
+   load`, and `docker compose up -d` on the Pi without `--build`.
 
-   ```sh
-   docker buildx build --platform linux/arm64 -t kindlego:latest --load .
-   docker save kindlego:latest | ssh pi docker load
-   ssh pi 'cd /srv/kindlego && docker compose up -d'
-   ```
+### 3. Check
 
-   On first start the server builds today right away (about 10 s on a laptop,
-   longer on the Pi); `docker compose logs -f` shows `day built` when it is done.
+- On the Pi: `curl localhost:8080/health` shows `"status":"ok"` and 68 frames.
+- From a phone off your Wi-Fi: `https://go.example.com/preview` asks for your
+  email and a one-time code, then shows today's frames.
+- The Kindle's request, from a laptop:
 
-4. Check it from a phone or laptop on the LAN:
+  ```sh
+  curl -sS -o /dev/null -w '%{http_code}\n' \
+    -H "CF-Access-Client-Id: $ACCESS_CLIENT_ID" \
+    -H "CF-Access-Client-Secret: $ACCESS_CLIENT_SECRET" \
+    "https://go.example.com/screen.png?battery=80"
+  ```
 
-   - `http://192.168.1.20:8080/health`: build date, frame count, last battery report
-   - `http://192.168.1.20:8080/preview`: every frame of today
-   - `curl -X POST http://192.168.1.20:8080/rebuild`: rebuild today now
+  `200` means the token works; a `302` or `403` means Access did not accept it.
 
-## Remote access through a Cloudflare tunnel
+### Kindle fetch
 
-The Kindle always fetches over the LAN, so the display keeps working without
-internet. The tunnel is only for people: `/preview`, `/health` and `/rebuild`
-from a phone anywhere, behind Cloudflare Access. `cloudflared` runs as a second
-container that dials out to Cloudflare; nothing new is published on the Pi.
+kindle-dash's fetch becomes the request above, writing the PNG for drawing:
 
-1. In the Cloudflare dashboard (Zero Trust → Networks → Tunnels), create a
-   tunnel of type Cloudflared and copy its token.
-2. Protect the hostname **before** routing it, so it is never public: under
-   Zero Trust → Access → Applications, add a self-hosted application for the
-   hostname you will use (e.g. `go.example.com`) with a policy that allows only
-   your email address.
-3. In the tunnel, add a public hostname `go.example.com` with service
-   `http://kindlego:8080` (the compose service name, reachable on the compose
-   network).
-4. On the Pi, put the token next to `docker-compose.yaml` in `.env`, which is
-   gitignored, and keep it private: anyone with it can run your tunnel.
+```sh
+curl -fsS --max-time 30 \
+  -H "CF-Access-Client-Id: $ACCESS_CLIENT_ID" \
+  -H "CF-Access-Client-Secret: $ACCESS_CLIENT_SECRET" \
+  -o "$DASH_PNG" "https://go.example.com/screen.png?battery=$BATTERY&awake=$AWAKE"
+```
 
-   ```sh
-   # /srv/kindlego/.env
-   LAN_IP=192.168.1.20
-   TUNNEL_TOKEN=eyJh...
-   ```
+First check over SSH that the Kindle's curl does HTTPS at all
+(`curl -sSI https://www.cloudflare.com`). If it fails with a certificate error,
+copy a current bundle (`https://curl.se/ca/cacert.pem`) to the Kindle and add
+`--cacert /mnt/us/dashboard/cacert.pem`.
 
-5. Start both containers; the tunnel is behind a compose profile, so plain
-   `docker compose up -d` keeps running the LAN server only:
+### Updating
 
-   ```sh
-   docker compose --profile tunnel up -d
-   docker compose logs cloudflared    # "Registered tunnel connection" when up
-   ```
-
-Open `https://go.example.com/preview`; Cloudflare asks for your email and a
-one-time code first. `curl -X POST` to `/rebuild` from outside needs an Access
-service token (`CF-Access-Client-Id` / `CF-Access-Client-Secret` headers), so
-rebuilding from the phone is easiest from the LAN or by adding a service token
-to the Access policy.
+- Code: `cd /srv/kindlego && git pull && docker compose up -d --build`.
+- Libraries: the `rsync` and `chown` from step 2.3, then rebuild today if its
+  content should change, from the Pi: `curl -X POST localhost:8080/rebuild`.
+- Logs: `docker compose logs --tail 100 kindlego` (or `cloudflared`).
 
 ## Environment
 

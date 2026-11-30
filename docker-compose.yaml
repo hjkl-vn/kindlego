@@ -4,27 +4,24 @@ services:
     image: kindlego:latest
     restart: unless-stopped
     ports:
-      # The Kindle fetches over the LAN. Bind to the Pi's LAN address only:
-      # Docker's published ports bypass ufw, so the bind address is what
-      # keeps the service off other networks.
-      - "${LAN_IP:?set LAN_IP to the Pi's LAN address, e.g. LAN_IP=192.168.1.20}:8080:8080"
+      # Loopback only, for checks from a shell on the Pi. Everything else,
+      # the Kindle included, comes in through the tunnel below.
+      - "127.0.0.1:8080:8080"
     volumes:
       - ./data:/data
     environment:
       TZ_NAME: Asia/Ho_Chi_Minh
     stop_grace_period: 10s
 
-  # Remote access for people, not the Kindle: /preview, /health and /rebuild
-  # from anywhere, behind Cloudflare Access. The tunnel's public hostname and
-  # Access policy live in the Cloudflare dashboard; this container only dials
-  # out, so nothing is published. Start it with: docker compose --profile tunnel up -d
+  # The only way in from the network. It dials out to Cloudflare, which routes
+  # the public hostname to http://kindlego:8080 behind Cloudflare Access; the
+  # hostname and Access policies live in the Cloudflare dashboard.
   cloudflared:
     image: cloudflare/cloudflared:2026.11.0
-    profiles: ["tunnel"]
     restart: unless-stopped
     command: tunnel --no-autoupdate run
     environment:
-      # Read from .env next to this file; never commit it.
-      - TUNNEL_TOKEN
+      # From .env next to this file; never commit it.
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in .env to the tunnel token from the Cloudflare dashboard}
     depends_on:
       - kindlego
