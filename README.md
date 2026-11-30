@@ -23,32 +23,60 @@ missing any screen; after that it builds at 00:05 every day.
 ## Deploy on the Pi
 
 The image is a static binary in `scratch` (about 5 MB for arm64), running as
-uid 65532. It needs the time zone and CA certificates it embeds, and nothing else.
+uid 65532. It embeds the time zone data and CA certificates and holds no content:
+the problem and game libraries are kept out of Git (`data/.gitignore`) and out of
+the image (`.dockerignore`), and reach the container only through the `data/`
+volume mount. Copy them to the Pi yourself.
 
-1. Copy the libraries to the Pi, e.g. `/srv/kindlego/data/`, and let the
-   container's user write there:
+The steps below use `/srv/kindlego` on the Pi and `pi` as its SSH host.
+
+1. Put the code on the Pi. Either clone this repository there, or, if you build
+   the image elsewhere (step 3), copy just the compose file:
 
    ```sh
-   sudo chown -R 65532:65532 /srv/kindlego/data
+   ssh pi 'sudo mkdir -p /srv/kindlego/data && sudo chown "$USER" /srv/kindlego'
+   scp docker-compose.yaml pi:/srv/kindlego/
    ```
 
-2. Build and start, binding to the Pi's LAN address only. Docker's published
+2. Copy the libraries into `/srv/kindlego/data/`, then let the container's user
+   write there (it creates `days/` and `shown_games.json`):
+
+   ```sh
+   rsync -a data/tsumego data/pro_games pi:/srv/kindlego/data/
+   ssh pi 'sudo chown -R 65532:65532 /srv/kindlego/data'
+   ```
+
+   `scp -r data/tsumego data/pro_games pi:/srv/kindlego/data/` works too, but
+   rsync copies only what changed when you update a library later. Copy the two
+   library folders by name: syncing the whole `data/` folder, especially with
+   `--delete`, would overwrite or remove the Pi's `days/` and `shown_games.json`.
+   After updating a library, run the `chown` again and `POST /rebuild` (step 4)
+   if today's content should change.
+
+3. Build and start, binding to the Pi's LAN address only. Docker's published
    ports bypass ufw, so the bind address is what keeps the service private;
    compose refuses to start without `LAN_IP`.
 
+   On the Pi, from a clone of this repository:
+
    ```sh
-   cd /srv/kindlego        # this repository, with data/ next to docker-compose.yaml
+   cd /srv/kindlego
    LAN_IP=192.168.1.20 docker compose up -d --build
    ```
 
-   To build on a laptop instead and copy the image over:
+   Or build on a laptop and copy the image over, then start it on the Pi without
+   `--build` (compose uses the loaded `kindlego:latest`):
 
    ```sh
    docker buildx build --platform linux/arm64 -t kindlego:latest --load .
    docker save kindlego:latest | ssh pi docker load
+   ssh pi 'cd /srv/kindlego && LAN_IP=192.168.1.20 docker compose up -d'
    ```
 
-3. Check it from a phone or laptop on the LAN:
+   On first start the server builds today right away (about 10 s on a laptop,
+   longer on the Pi); `docker compose logs -f` shows `day built` when it is done.
+
+4. Check it from a phone or laptop on the LAN:
 
    - `http://192.168.1.20:8080/health`: build date, frame count, last battery report
    - `http://192.168.1.20:8080/preview`: every frame of today
