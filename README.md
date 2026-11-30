@@ -57,11 +57,17 @@ The steps below use `/srv/kindlego` on the Pi and `pi` as its SSH host.
    ports bypass ufw, so the bind address is what keeps the service private;
    compose refuses to start without `LAN_IP`.
 
-   On the Pi, from a clone of this repository:
+   Set `LAN_IP` once in `/srv/kindlego/.env` (gitignored; compose reads it):
+
+   ```sh
+   echo 'LAN_IP=192.168.1.20' > /srv/kindlego/.env
+   ```
+
+   Then, on the Pi from a clone of this repository:
 
    ```sh
    cd /srv/kindlego
-   LAN_IP=192.168.1.20 docker compose up -d --build
+   docker compose up -d --build
    ```
 
    Or build on a laptop and copy the image over, then start it on the Pi without
@@ -70,7 +76,7 @@ The steps below use `/srv/kindlego` on the Pi and `pi` as its SSH host.
    ```sh
    docker buildx build --platform linux/arm64 -t kindlego:latest --load .
    docker save kindlego:latest | ssh pi docker load
-   ssh pi 'cd /srv/kindlego && LAN_IP=192.168.1.20 docker compose up -d'
+   ssh pi 'cd /srv/kindlego && docker compose up -d'
    ```
 
    On first start the server builds today right away (about 10 s on a laptop,
@@ -81,6 +87,45 @@ The steps below use `/srv/kindlego` on the Pi and `pi` as its SSH host.
    - `http://192.168.1.20:8080/health`: build date, frame count, last battery report
    - `http://192.168.1.20:8080/preview`: every frame of today
    - `curl -X POST http://192.168.1.20:8080/rebuild`: rebuild today now
+
+## Remote access through a Cloudflare tunnel
+
+The Kindle always fetches over the LAN, so the display keeps working without
+internet. The tunnel is only for people: `/preview`, `/health` and `/rebuild`
+from a phone anywhere, behind Cloudflare Access. `cloudflared` runs as a second
+container that dials out to Cloudflare; nothing new is published on the Pi.
+
+1. In the Cloudflare dashboard (Zero Trust → Networks → Tunnels), create a
+   tunnel of type Cloudflared and copy its token.
+2. Protect the hostname **before** routing it, so it is never public: under
+   Zero Trust → Access → Applications, add a self-hosted application for the
+   hostname you will use (e.g. `go.example.com`) with a policy that allows only
+   your email address.
+3. In the tunnel, add a public hostname `go.example.com` with service
+   `http://kindlego:8080` (the compose service name, reachable on the compose
+   network).
+4. On the Pi, put the token next to `docker-compose.yaml` in `.env`, which is
+   gitignored, and keep it private: anyone with it can run your tunnel.
+
+   ```sh
+   # /srv/kindlego/.env
+   LAN_IP=192.168.1.20
+   TUNNEL_TOKEN=eyJh...
+   ```
+
+5. Start both containers; the tunnel is behind a compose profile, so plain
+   `docker compose up -d` keeps running the LAN server only:
+
+   ```sh
+   docker compose --profile tunnel up -d
+   docker compose logs cloudflared    # "Registered tunnel connection" when up
+   ```
+
+Open `https://go.example.com/preview`; Cloudflare asks for your email and a
+one-time code first. `curl -X POST` to `/rebuild` from outside needs an Access
+service token (`CF-Access-Client-Id` / `CF-Access-Client-Secret` headers), so
+rebuilding from the phone is easiest from the LAN or by adding a service token
+to the Access policy.
 
 ## Environment
 

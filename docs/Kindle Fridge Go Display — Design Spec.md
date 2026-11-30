@@ -219,14 +219,14 @@ kindle-dash was written for the Kindle 4 NT; its behaviour on a PW3 is untested.
 
 ## Networking and security
 
-The service is plain HTTP on the home LAN and is never exposed beyond it.
+The Kindle fetches over plain HTTP on the home LAN, so the display keeps working without internet. People reach the same server from outside through a Cloudflare tunnel behind Cloudflare Access; the Kindle never uses it.
 
-- The Pi gets a fixed IP through a DHCP reservation; the Kindle fetches by IP, not hostname.
+- The Pi gets a fixed IP through a DHCP reservation; the Kindle fetches by IP, not hostname. Both must be on the same subnet, not a guest network or one with client isolation.
 - Publish the container on the LAN address only, e.g. `-p 192.168.x.y:8080:8080`, never `0.0.0.0`. Docker's published ports bypass `ufw` by default, so the bind address is what keeps it private.
-- No Cloudflare tunnel route, no Tailscale.
-- HTTP rather than HTTPS, since the 2023 firmware may have outdated certificates and TLS.
-- No secrets anywhere: OGS games are fetched as public data without a login.
-- `/rebuild` is reachable by anything on the LAN; acceptable for a home network.
+- HTTP rather than HTTPS for the Kindle, since the firmware may have an outdated certificate bundle; the LAN path avoids the question.
+- Remote access (hybrid): a `cloudflared` container, behind a compose profile, dials out to Cloudflare and routes a public hostname to the server for `/preview`, `/health` and `/rebuild`. A Cloudflare Access policy allowing only the owner's email protects the whole hostname and is set up before the route. No Tailscale.
+- One secret: the tunnel token, kept in `.env` on the Pi (gitignored). OGS games are still fetched as public data without a login.
+- `/rebuild` is reachable by anything on the LAN, and from outside only through Access; acceptable for a home network.
 
 ## Build order
 
