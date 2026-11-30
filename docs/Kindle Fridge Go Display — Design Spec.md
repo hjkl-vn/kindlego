@@ -131,13 +131,15 @@ All picks come from the date plus a fixed seed, so nothing is stored and a day c
 
 The game's N moves are split into 66 random-sized chunks that add up to exactly N, so the pace varies but the game always finishes in the 20:50 frame.
 
-1. Seed a random generator with the date.
-2. Draw 66 weights uniformly from \[0.3, 1.7\].
-3. Scale them to sum to N and round with the largest-remainder method.
-4. Clamp each chunk to \[1, 2 × ceil(N / 66)\] and push any excess to the smallest neighbouring chunks.
+1. Seed a random generator with the date plus the fixed seed.
+2. Give every chunk the minimum m = min(3, floor(N / 66)), so a frame never crawls one move at a time once N ≥ 132.
+3. Draw 66 weights uniformly from \[0.3, 1.7\], scale them to sum to the N − 66m moves left over, round with the largest-remainder method, and add them to the chunks.
+4. Cap each chunk at 2 × ceil(N / 66), moving any excess one move at a time to the nearest chunk with room (the smaller one, then the left one, on a tie).
 5. Frame k shows the position after chunks 0…k, with chunk k's moves numbered.
 
-With N between 150 and 350, chunks average 2.3–5.3 moves and never exceed 12.
+Games under 66 moves are rejected (`ErrTooFewMoves`); data collection already excludes them. The collected games run 138–306 moves (median 206), so chunks are 2–3 moves for the shortest games and 4–6 for the longest. With few moves left over the pace is close to even: a 206-move game is mostly 3s with a few 4s.
+
+The Go implementation is the reference for pacing. The Python prototype's random generator differs, so renderer comparisons feed both sides the same chunk list.
 
 At request time the frame index comes from the Pi's clock alone:
 
