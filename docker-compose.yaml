@@ -2,6 +2,7 @@ services:
   kindlego:
     build: .
     image: kindlego:latest
+    container_name: kindlego
     restart: unless-stopped
     ports:
       # Loopback only. The Pi's own cloudflared service routes the public
