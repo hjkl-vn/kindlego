@@ -17,7 +17,7 @@ func fakeScreen(name string) screen {
 
 func newTestBuilder(t *testing.T, screens []screen, prepareErr error) *Builder {
 	t.Helper()
-	builder := NewBuilder(t.TempDir(), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	builder := NewBuilder(t.TempDir(), slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
 	clock := time.Date(2026, 11, 30, 0, 5, 0, 0, time.UTC)
 	builder.now = func() time.Time {
 		clock = clock.Add(time.Second)
@@ -93,6 +93,24 @@ func TestRebuildReplacesDayAndRemovesOld(t *testing.T) {
 	}
 }
 
+func TestRebuildsInTheSameSecondGetSeparateFolders(t *testing.T) {
+	builder := newTestBuilder(t, []screen{fakeScreen("problem.png")}, nil)
+	builder.now = func() time.Time { return time.Date(2026, 11, 30, 0, 5, 0, 0, time.UTC) }
+	date := time.Date(2026, 11, 30, 0, 5, 0, 0, time.UTC)
+
+	for build := range 3 {
+		if _, err := builder.Build(date); err != nil {
+			t.Fatalf("build %d: %v", build+1, err)
+		}
+	}
+	if got := daysEntries(t, builder); len(got) != 2 {
+		t.Errorf("days/ = %v; want one day folder and current", got)
+	}
+	if _, err := ReadCurrentManifest(builder.dataDir); err != nil {
+		t.Errorf("live day unreadable: %v", err)
+	}
+}
+
 func TestFailedBuildKeepsPreviousDay(t *testing.T) {
 	builder := newTestBuilder(t, []screen{fakeScreen("problem.png")}, nil)
 	if _, err := builder.Build(time.Date(2026, 11, 29, 0, 5, 0, 0, time.UTC)); err != nil {
@@ -141,7 +159,7 @@ func TestBuildWithLibraryData(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	builder := NewBuilder(dataDir, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	builder := NewBuilder(dataDir, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
 
 	manifest, err := builder.Build(time.Date(2026, 11, 30, 0, 5, 0, 0, time.UTC))
 	if err != nil {

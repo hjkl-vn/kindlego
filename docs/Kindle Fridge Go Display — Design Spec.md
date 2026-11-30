@@ -111,7 +111,7 @@ All picks come from the date plus a fixed seed, so nothing is stored and a day c
   - My rank when the game finished at least 9k: rating ≥ about 1,300 (rank = ln(rating / 525) × 23.15; 21 = 9k, 30 = 1d).
   - Opponent stronger than me when the game finished: their rating above mine in that row.
   - Then, per candidate, `/api/v1/games/<id>`: 19×19, not rengo, opponent not a bot, 150–350 moves.
-  - Picking (proposed): newest unshown game first. A small `shown_games.json` on the Pi lists the OGS game ids already shown and their dates; no game data is kept. The build walks candidates newest first, fetches details only until one passes, then downloads that game's SGF, normalises it in memory and renders the frames.
+  - Picking: newest unshown game first. A small `shown_games.json` on the Pi lists the OGS game ids already shown and their dates; no game data is kept. The build walks candidates newest first, fetches details only until one passes, then downloads that game's SGF, normalises it in memory and renders the frames. A game is recorded only after its day goes live, and a rebuild of a date that already has a recorded game shows that game again.
 - If a pick fails to parse or fails a filter, take the next index.
 
 **Game standardisation.** Pro games (stored) and OGS games (in memory only) go through the same normaliser:

@@ -46,6 +46,7 @@ type GameInfo struct {
 	Result string `json:"result"`
 	Moves  int    `json:"moves"`
 	Chunks []int  `json:"chunks"`
+	OGSID  int64  `json:"ogs_id,omitempty"`
 }
 
 // screen is one PNG to render; draw is called on a worker goroutine.
@@ -59,22 +60,31 @@ type Builder struct {
 	log          *slog.Logger
 	now          func() time.Time
 	renderers    int
+	weekendGames WeekendGames
 	buildMutex   sync.Mutex
 	prepareSetup func(date time.Time) ([]screen, Manifest, error)
 }
 
-func NewBuilder(dataDir string, log *slog.Logger) *Builder {
+// NewBuilder returns a builder; weekendGames may be nil to always use the
+// pro library.
+func NewBuilder(dataDir string, log *slog.Logger, weekendGames WeekendGames) *Builder {
 	builder := &Builder{
-		dataDir:   dataDir,
-		log:       log,
-		now:       time.Now,
-		renderers: min(runtime.NumCPU(), 4),
+		dataDir:      dataDir,
+		log:          log,
+		now:          time.Now,
+		renderers:    min(runtime.NumCPU(), 4),
+		weekendGames: weekendGames,
 	}
 	builder.prepareSetup = builder.prepare
 	return builder
 }
 
 func (b *Builder) daysDir() string { return filepath.Join(b.dataDir, "days") }
+
+func (b *Builder) dayFolderExists(folderName string) bool {
+	_, err := os.Lstat(filepath.Join(b.daysDir(), folderName))
+	return err == nil
+}
 
 // Build renders date's screens and makes them live. Builds run one at a
 // time; on any error the previously live day stays in place.
@@ -91,8 +101,16 @@ func (b *Builder) Build(date time.Time) (Manifest, error) {
 	manifest.BuiltAt = started
 
 	folderName := fmt.Sprintf("%s_%s", manifest.Date, started.Format("150405"))
+	for suffix := 2; b.dayFolderExists(folderName); suffix++ {
+		folderName = fmt.Sprintf("%s_%s-%d", manifest.Date, started.Format("150405"), suffix)
+	}
 	if err := b.writeDay(folderName, screens, &manifest); err != nil {
 		return Manifest{}, fmt.Errorf("daily: build %s: %w", manifest.Date, err)
+	}
+	if manifest.Game.OGSID != 0 {
+		if err := b.recordShownGame(manifest.Game.OGSID, manifest.Date); err != nil {
+			b.log.Error("recording shown OGS game; it may be shown again", "game", manifest.Game.OGSID, "err", err)
+		}
 	}
 	b.log.Info("day built", "date", manifest.Date, "folder", folderName,
 		"game", manifest.Game.ID, "screens", len(manifest.Files), "took", b.now().Sub(started).Round(time.Millisecond))
@@ -238,7 +256,7 @@ func (b *Builder) prepare(date time.Time) ([]screen, Manifest, error) {
 	if err != nil {
 		return nil, Manifest{}, err
 	}
-	game, gameInfo, err := b.proGame(date)
+	game, gameInfo, err := b.replayGame(date)
 	if err != nil {
 		return nil, Manifest{}, err
 	}

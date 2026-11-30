@@ -12,6 +12,7 @@ import (
 
 	"hjkl.vn/kindlego/internal/api"
 	"hjkl.vn/kindlego/internal/daily"
+	"hjkl.vn/kindlego/internal/ogs"
 )
 
 func main() {
@@ -30,7 +31,7 @@ func run(log *slog.Logger) error {
 		return err
 	}
 
-	builder := daily.NewBuilder(dataDir, log)
+	builder := daily.NewBuilder(dataDir, log, ogs.NewClient())
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           api.New(dataDir, loc, log, builder).Routes(),
