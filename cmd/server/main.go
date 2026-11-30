@@ -30,16 +30,16 @@ func run(log *slog.Logger) error {
 		return err
 	}
 
+	builder := daily.NewBuilder(dataDir, log)
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           api.New(dataDir, loc, log).Routes(),
+		Handler:           api.New(dataDir, loc, log, builder).Routes(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	builder := daily.NewBuilder(dataDir, log)
 	go builder.Run(ctx, loc)
 
 	errs := make(chan error, 1)

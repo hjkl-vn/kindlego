@@ -216,7 +216,12 @@ func (b *Builder) removeOldDays(keep string) {
 
 // ReadCurrentManifest returns the live day's manifest.
 func ReadCurrentManifest(dataDir string) (Manifest, error) {
-	data, err := os.ReadFile(filepath.Join(dataDir, "days", CurrentLink, ManifestName))
+	return ReadManifest(filepath.Join(dataDir, "days", CurrentLink))
+}
+
+// ReadManifest returns the manifest of the day folder dayDir.
+func ReadManifest(dayDir string) (Manifest, error) {
+	data, err := os.ReadFile(filepath.Join(dayDir, ManifestName))
 	if err != nil {
 		return Manifest{}, err
 	}
