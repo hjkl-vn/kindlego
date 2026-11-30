@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"time"
+
 	"hjkl.vn/kindlego/internal/schedule"
 )
 
@@ -13,6 +14,7 @@ type Server struct {
 	dataDir string
 	loc     *time.Location
 	log     *slog.Logger
+	now     func() time.Time
 }
 
 func (s *Server) Routes() http.Handler {
@@ -24,14 +26,19 @@ func (s *Server) Routes() http.Handler {
 }
 
 func New(dataDir string, loc *time.Location, log *slog.Logger) *Server {
-	return &Server{dataDir: dataDir, loc: loc, log: log}
+	return &Server{
+		dataDir: dataDir,
+		loc:     loc,
+		log:     log,
+		now:     time.Now,
+	}
 }
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{
 		"status": "ok",
-		"time":   time.Now().In(s.loc).Format(time.RFC3339),
+		"time":   s.now().In(s.loc).Format(time.RFC3339),
 	})
 }
 

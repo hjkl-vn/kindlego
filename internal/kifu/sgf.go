@@ -6,7 +6,7 @@ import (
 	"github.com/rooklift/sgf"
 )
 
-var ErrBadMove = errors.New("Invalid move")
+var ErrBadMove = errors.New("invalid move")
 var ErrBoardSize = errors.New("unsupported board size")
 
 func ParseSGF(sgfText string) (*Game, error) {
