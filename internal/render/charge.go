@@ -29,7 +29,7 @@ func DrawChargeScreen() *image.Gray {
 	canvas.Rect(left+levelInset, top+levelInset, left+levelInset+levelWidthPixels, bottom-levelInset, Ink)
 
 	canvas.Text(centreX, bottom+150, "Please charge me", canvas.Face(Bold, 64), Ink, AnchorMiddle)
-	canvas.Text(centreX, bottom+240, "The schedule resumes once the battery is above 15%.", canvas.Face(Regular, 34), Mid, AnchorMiddle)
+	canvas.Text(centreX, bottom+240, "The schedule resumes once the battery is at 15% or more.", canvas.Face(Regular, 34), Mid, AnchorMiddle)
 
 	return canvas.Image()
 }

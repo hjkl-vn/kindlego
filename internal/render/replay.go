@@ -3,6 +3,7 @@ package render
 import (
 	"fmt"
 	"image"
+	"slices"
 	"strings"
 
 	"golang.org/x/image/font"
@@ -38,6 +39,7 @@ const (
 	footerTextPixels        = 34
 	notesTextPixels         = 28
 	notesLineHeightPixels   = 40
+	notesLastRowMaxPixels   = ScreenHeight - 24
 )
 
 func DrawReplayFrame(frame ReplayFrame) *image.Gray {
@@ -64,7 +66,10 @@ func DrawReplayFrame(frame ReplayFrame) *image.Gray {
 
 	notesFace := canvas.Face(Regular, notesTextPixels)
 	rowPixels += 48
-	for _, line := range wrapItems(frame.Notes, " · ", notesFace, ScreenWidth-2*replayMarginPixels) {
+	notesMaxLines := int((notesLastRowMaxPixels-rowPixels)/notesLineHeightPixels) + 1
+	notesLines := wrapItems(frame.Notes, " · ", notesFace, ScreenWidth-2*replayMarginPixels)
+	notesLines = limitLines(notesLines, notesMaxLines, " · ", "…", notesFace, ScreenWidth-2*replayMarginPixels)
+	for _, line := range notesLines {
 		canvas.Text(replayMarginPixels, rowPixels, line, notesFace, Mid, AnchorLeftMiddle)
 		rowPixels += notesLineHeightPixels
 	}
@@ -121,4 +126,27 @@ func wrapItems(items []string, separator string, face font.Face, maxWidthPixels 
 		lines = append(lines, strings.Join(current, separator))
 	}
 	return lines
+}
+
+// limitLines keeps at most maxLines lines and, when it drops some, ends the
+// last kept line with ellipsis, removing whole items from its end until
+// the ellipsis fits.
+func limitLines(lines []string, maxLines int, separator, ellipsis string, face font.Face, maxWidthPixels float64) []string {
+	if len(lines) <= maxLines {
+		return lines
+	}
+	if maxLines <= 0 {
+		return nil
+	}
+	kept := slices.Clone(lines[:maxLines])
+	last := kept[maxLines-1]
+	for TextWidth(last+separator+ellipsis, face) > maxWidthPixels {
+		cut := strings.LastIndex(last, separator)
+		if cut < 0 {
+			break
+		}
+		last = last[:cut]
+	}
+	kept[maxLines-1] = last + separator + ellipsis
+	return kept
 }

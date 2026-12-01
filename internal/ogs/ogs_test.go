@@ -135,6 +135,8 @@ func TestRankLabel(t *testing.T) {
 		{1310, "9k"},
 		{2000, "1d"},
 		{2300, "5d"},
+		{0, ""},
+		{-100, ""},
 	}
 	for _, tt := range tests {
 		if got := rankLabel(tt.rating); got != tt.want {

@@ -86,13 +86,20 @@ func (b *Builder) dayFolderExists(folderName string) bool {
 	return err == nil
 }
 
-// Build renders date's screens and makes them live. Builds run one at a
-// time; on any error the previously live day stays in place.
-func (b *Builder) Build(date time.Time) (Manifest, error) {
+// Build renders date's screens and makes them live. date carries the
+// display time zone, which also names the day folder. Builds run one at a
+// time; on any error, a panic included, the previously live day stays in
+// place.
+func (b *Builder) Build(date time.Time) (built Manifest, err error) {
 	b.buildMutex.Lock()
 	defer b.buildMutex.Unlock()
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			built, err = Manifest{}, fmt.Errorf("daily: build %s panicked: %v", date.Format(time.DateOnly), recovered)
+		}
+	}()
 
-	started := b.now()
+	started := b.now().In(date.Location())
 	screens, manifest, err := b.prepareSetup(date)
 	if err != nil {
 		return Manifest{}, fmt.Errorf("daily: prepare %s: %w", date.Format(time.DateOnly), err)
@@ -168,7 +175,7 @@ func (b *Builder) renderAll(dir string, screens []screen) (map[string]string, er
 	for range max(b.renderers, 1) {
 		workers.Go(func() {
 			for job := range jobs {
-				hash, err := writePNG(filepath.Join(dir, job.name), job.draw())
+				hash, err := drawAndWrite(filepath.Join(dir, job.name), job.draw)
 				results <- result{job.name, hash, err}
 			}
 		})
@@ -192,6 +199,17 @@ func (b *Builder) renderAll(dir string, screens []screen) (map[string]string, er
 		hashes[result.name] = result.hash
 	}
 	return hashes, errors.Join(errs...)
+}
+
+// drawAndWrite turns a panic in draw into an error: it runs on a worker
+// goroutine, where an unrecovered panic would stop the whole server.
+func drawAndWrite(path string, draw func() image.Image) (hash string, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = fmt.Errorf("render panicked: %v", recovered)
+		}
+	}()
+	return writePNG(path, draw())
 }
 
 func writePNG(path string, img image.Image) (string, error) {

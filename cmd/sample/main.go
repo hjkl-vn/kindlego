@@ -22,7 +22,11 @@ import (
 func main() {
 	dataDir := flag.String("data", "data", "data directory with tsumego/ and pro_games/")
 	outDir := flag.String("out", ".", "directory for the PNG files")
-	dateText := flag.String("date", time.Now().Format(time.DateOnly), "content date, YYYY-MM-DD")
+	displayLocation, err := time.LoadLocation("Asia/Ho_Chi_Minh")
+	if err != nil {
+		log.Fatal(err)
+	}
+	dateText := flag.String("date", time.Now().In(displayLocation).Format(time.DateOnly), "content date, YYYY-MM-DD")
 	gameID := flag.String("game", "1af1611bc262", "pro game id in pro_games/games")
 	frameIndex := flag.Int("frame", -1, "replay frame 0-65; -1 picks the first frame with notes")
 	flag.Parse()

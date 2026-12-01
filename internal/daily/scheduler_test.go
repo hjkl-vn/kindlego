@@ -79,3 +79,22 @@ func TestRunBuildsStaleDayAtStartup(t *testing.T) {
 		t.Errorf("live day = %q, %v; want 2026-11-30 built at start-up", live.Date, err)
 	}
 }
+
+func TestIsBeforeBuildTime(t *testing.T) {
+	saigon := time.FixedZone("ICT", 7*60*60)
+	tests := []struct {
+		now  time.Time
+		want bool
+	}{
+		{time.Date(2026, 11, 30, 0, 0, 0, 0, saigon), true},
+		{time.Date(2026, 11, 30, 0, 4, 59, 0, saigon), true},
+		{time.Date(2026, 11, 30, 0, 5, 0, 0, saigon), false},
+		{time.Date(2026, 11, 30, 8, 0, 0, 0, saigon), false},
+		{time.Date(2026, 11, 29, 17, 2, 0, 0, time.UTC), true},
+	}
+	for _, tt := range tests {
+		if got := isBeforeBuildTime(tt.now, saigon); got != tt.want {
+			t.Errorf("isBeforeBuildTime(%v) = %v; want %v", tt.now, got, tt.want)
+		}
+	}
+}

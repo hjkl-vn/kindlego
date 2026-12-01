@@ -32,17 +32,20 @@ func isWeekend(date time.Time) bool {
 
 // proGameOrder lists schedule indices to try for date, best first: the
 // scheduled game, then the following ones in case a pick fails to load.
-// Weekends count from the other end of the list so they never repeat the
-// week's games.
+// Weekend fallbacks run half the list ahead of the weekday games, Saturday
+// and Sunday on consecutive indices, so with 14 or more games they never
+// repeat each other or the week's weekday games.
 func proGameOrder(date time.Time, gameCount int) []int {
-	start := weekdaysBefore(date) % gameCount
+	start := weekdaysBefore(date)
+	if isWeekend(date) {
+		start += gameCount / 2
+		if date.Weekday() == time.Sunday {
+			start++
+		}
+	}
 	order := make([]int, gameCount)
 	for attempt := range order {
-		index := (start + attempt) % gameCount
-		if isWeekend(date) {
-			index = gameCount - 1 - index
-		}
-		order[attempt] = index
+		order[attempt] = (start + attempt) % gameCount
 	}
 	return order
 }

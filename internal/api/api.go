@@ -70,24 +70,36 @@ func (s *Server) Routes() http.Handler {
 	return s.logRequests(mux)
 }
 
-var errNoLiveDay = errors.New("no day built yet")
+var (
+	errNoLiveDay   = errors.New("no day built yet")
+	errDayChanging = errors.New("live day changed while reading it")
+)
 
 // liveDay resolves days/current once, so the manifest and the files served
 // with it always come from the same day even while a build swaps the link.
+// A build deletes the old folder right after the swap, so a manifest that
+// vanished between resolving and reading sends it round again.
 func (s *Server) liveDay() (dayDir string, manifest daily.Manifest, err error) {
+	const resolveAttempts = 3
 	daysDir := filepath.Join(s.dataDir, "days")
-	target, err := os.Readlink(filepath.Join(daysDir, daily.CurrentLink))
-	if errors.Is(err, os.ErrNotExist) {
-		return "", daily.Manifest{}, errNoLiveDay
+	for range resolveAttempts {
+		target, err := os.Readlink(filepath.Join(daysDir, daily.CurrentLink))
+		if errors.Is(err, os.ErrNotExist) {
+			return "", daily.Manifest{}, errNoLiveDay
+		}
+		if err != nil {
+			return "", daily.Manifest{}, err
+		}
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(daysDir, target)
+		}
+		manifest, err = daily.ReadManifest(target)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		return target, manifest, err
 	}
-	if err != nil {
-		return "", daily.Manifest{}, err
-	}
-	if !filepath.IsAbs(target) {
-		target = filepath.Join(daysDir, target)
-	}
-	manifest, err = daily.ReadManifest(target)
-	return target, manifest, err
+	return "", daily.Manifest{}, errDayChanging
 }
 
 func (s *Server) screen(w http.ResponseWriter, r *http.Request) {
@@ -113,6 +125,9 @@ func (s *Server) serveFrame(w http.ResponseWriter, r *http.Request, name string)
 			http.Error(w, "no day built yet", http.StatusServiceUnavailable)
 			return
 		}
+		if errors.Is(err, errDayChanging) {
+			break
+		}
 		if err != nil {
 			s.log.Error("reading live day", "err", err)
 			http.Error(w, "live day unreadable", http.StatusInternalServerError)
@@ -135,9 +150,11 @@ func (s *Server) serveFrame(w http.ResponseWriter, r *http.Request, name string)
 		}
 		defer file.Close()
 
+		// /screen.png changes content under one URL every 10 minutes, so a
+		// Last-Modified would let If-Modified-Since answer 304 for a new frame.
 		w.Header().Set("ETag", `"`+hash+`"`)
 		w.Header().Set("Cache-Control", "no-cache")
-		http.ServeContent(w, r, name, manifest.BuiltAt, file)
+		http.ServeContent(w, r, name, time.Time{}, file)
 		return
 	}
 	http.Error(w, "live day changed while serving", http.StatusServiceUnavailable)

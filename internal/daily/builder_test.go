@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -118,17 +119,27 @@ func TestFailedBuildKeepsPreviousDay(t *testing.T) {
 	}
 	before := daysEntries(t, builder)
 
+	panickingScreen := screen{"replay_00.png", func() image.Image { panic("column out of range") }}
 	tests := []struct {
 		name    string
-		screens []screen
-		err     error
+		prepare func(time.Time) ([]screen, Manifest, error)
 	}{
-		{"prepare fails", nil, errors.New("library missing")},
-		{"a screen cannot be written", []screen{fakeScreen("problem.png"), fakeScreen("no/such/dir.png")}, nil},
+		{"prepare fails", func(time.Time) ([]screen, Manifest, error) {
+			return nil, Manifest{}, errors.New("library missing")
+		}},
+		{"prepare panics", func(time.Time) ([]screen, Manifest, error) {
+			panic("bad crop")
+		}},
+		{"a screen cannot be written", func(time.Time) ([]screen, Manifest, error) {
+			return []screen{fakeScreen("problem.png"), fakeScreen("no/such/dir.png")}, Manifest{}, nil
+		}},
+		{"a screen panics while drawing", func(time.Time) ([]screen, Manifest, error) {
+			return []screen{fakeScreen("problem.png"), panickingScreen}, Manifest{}, nil
+		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			builder.prepareSetup = func(time.Time) ([]screen, Manifest, error) { return tt.screens, Manifest{}, tt.err }
+			builder.prepareSetup = tt.prepare
 			if _, err := builder.Build(time.Date(2026, 11, 30, 0, 5, 0, 0, time.UTC)); err == nil {
 				t.Fatal("Build succeeded; want error")
 			}
@@ -141,6 +152,22 @@ func TestFailedBuildKeepsPreviousDay(t *testing.T) {
 				t.Errorf("days/ = %v; want %v (no partial folder left behind)", got, before)
 			}
 		})
+	}
+}
+
+func TestDayFolderNamedInDisplayTimeZone(t *testing.T) {
+	builder := newTestBuilder(t, []screen{fakeScreen("problem.png")}, nil)
+	saigon := time.FixedZone("ICT", 7*60*60)
+
+	manifest, err := builder.Build(time.Date(2026, 11, 30, 7, 5, 0, 0, saigon))
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	if got, want := daysEntries(t, builder), []string{"2026-11-30_070501", CurrentLink}; !slices.Equal(got, want) {
+		t.Errorf("days/ = %v; want %v", got, want)
+	}
+	if _, offsetSeconds := manifest.BuiltAt.Zone(); offsetSeconds != 7*60*60 {
+		t.Errorf("BuiltAt = %v; want it in the display time zone", manifest.BuiltAt)
 	}
 }
 

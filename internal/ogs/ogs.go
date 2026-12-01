@@ -51,8 +51,12 @@ func rankFromRating(rating float64) float64 {
 	return math.Log(rating/525) * 23.15
 }
 
-// rankLabel formats a rating as "6k" or "2d".
+// rankLabel formats a rating as "6k" or "2d", or "" when OGS has no
+// rating for the player, so the header leaves the rank out.
 func rankLabel(rating float64) string {
+	if rating <= 0 || math.IsNaN(rating) || math.IsInf(rating, 0) {
+		return ""
+	}
 	rank := int(math.Floor(rankFromRating(rating)))
 	if rank >= 30 {
 		return fmt.Sprintf("%dd", rank-29)

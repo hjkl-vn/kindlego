@@ -7,17 +7,15 @@ import (
 
 func ScreenAt(now time.Time, loc *time.Location) string {
 	local := now.In(loc)
-	hh := local.Hour()
-	mm := local.Minute()
+	hour := local.Hour()
 
-	if hh >= 0 && hh <= 9 {
+	if hour < 10 {
 		return "problem.png"
-	} else if hh >= 21 && hh <= 23 {
+	} else if hour >= 21 {
 		return "solution.png"
 	}
 
-	// Minutes since 10am
-	minutes := mm + (hh-10)*60
-	frame := minutes / 10
+	minutesSinceTen := (hour-10)*60 + local.Minute()
+	frame := minutesSinceTen / 10
 	return fmt.Sprintf("replay_%02d.png", frame)
 }

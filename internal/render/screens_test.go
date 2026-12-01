@@ -22,6 +22,41 @@ func TestWrapItems(t *testing.T) {
 	}
 }
 
+func TestLimitLines(t *testing.T) {
+	face := NewCanvas().Face(Regular, notesTextPixels)
+	lines := []string{"1 at A1 · 2 at B2", "3 at C3", "4 at D4"}
+
+	if got := limitLines(lines, 3, " · ", "…", face, 2000); !reflect.DeepEqual(got, lines) {
+		t.Errorf("lines that fit = %q; want unchanged", got)
+	}
+	if got, want := limitLines(lines, 2, " · ", "…", face, 2000), []string{"1 at A1 · 2 at B2", "3 at C3 · …"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("one line over = %q; want %q", got, want)
+	}
+
+	tightPixels := TextWidth("1 at A1 · …", face) + 1
+	if got, want := limitLines(lines, 1, " · ", "…", face, tightPixels), []string{"1 at A1 · …"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("ellipsis too wide = %q; want last item dropped: %q", got, want)
+	}
+}
+
+func TestReplayNotesStayOnScreen(t *testing.T) {
+	notes := make([]string, 60)
+	for index := range notes {
+		notes[index] = "123, 125 at Q16"
+	}
+	frame := ReplayFrame{FirstMove: 1, LastMove: 12, TotalMoves: 350, Result: "B+R", Notes: notes}
+	image := DrawReplayFrame(frame)
+
+	const bottomRows = 8
+	for y := ScreenHeight - bottomRows; y < ScreenHeight; y++ {
+		for x := range ScreenWidth {
+			if image.GrayAt(x, y).Y != Paper {
+				t.Fatalf("pixel (%d, %d) inked; notes run off the bottom of the screen", x, y)
+			}
+		}
+	}
+}
+
 func TestMovesLabel(t *testing.T) {
 	if got := movesLabel(ReplayFrame{FirstMove: 76, LastMove: 79, TotalMoves: 180}); got != "Moves 76–79 of 180" {
 		t.Errorf("range = %q", got)

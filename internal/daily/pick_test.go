@@ -53,12 +53,33 @@ func TestProGameOrder(t *testing.T) {
 	}
 
 	saturday := day(1970, 1, 3)
-	if got, want := proGameOrder(saturday, 5), []int{2, 1, 0, 4, 3}; !reflect.DeepEqual(got, want) {
+	if got, want := proGameOrder(saturday, 5), []int{4, 0, 1, 2, 3}; !reflect.DeepEqual(got, want) {
 		t.Errorf("Saturday order = %v; want %v", got, want)
+	}
+	sunday := day(1970, 1, 4)
+	if got, want := proGameOrder(sunday, 5)[0], 0; got != want {
+		t.Errorf("Sunday game = %d; want %d", got, want)
 	}
 
 	friday := day(1970, 1, 2)
 	if got := proGameOrder(friday, 5)[0]; got != 1 {
 		t.Errorf("Friday game = %d; want 1", got)
+	}
+}
+
+func TestWeekendGamesNeverRepeatTheWeek(t *testing.T) {
+	const gameCount = 337
+	monday := day(2026, 1, 5)
+	for week := range 52 * 10 {
+		weekStart := monday.AddDate(0, 0, 7*week)
+		seen := map[int]string{}
+		for offset := range 7 {
+			date := weekStart.AddDate(0, 0, offset)
+			game := proGameOrder(date, gameCount)[0]
+			if previous, ok := seen[game]; ok {
+				t.Fatalf("game %d shown on %s and %s", game, previous, date.Format("Mon 2006-01-02"))
+			}
+			seen[game] = date.Format("Mon 2006-01-02")
+		}
 	}
 }

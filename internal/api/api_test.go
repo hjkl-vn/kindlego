@@ -166,6 +166,34 @@ func TestScreenNotModified(t *testing.T) {
 	}
 }
 
+func TestScreenIgnoresIfModifiedSince(t *testing.T) {
+	server, _ := newTestServer(t, true, time.Date(2026, 11, 30, 11, 25, 0, 0, saigon))
+	header := http.Header{"If-Modified-Since": {time.Date(2026, 11, 30, 11, 15, 0, 0, saigon).UTC().Format(http.TimeFormat)}}
+
+	response := get(t, server.Routes(), "GET", "/screen.png", header)
+	if response.Code != http.StatusOK {
+		t.Errorf("If-Modified-Since after the build: status %d; want 200, since the frame changed", response.Code)
+	}
+	if got := response.Header().Get("Last-Modified"); got != "" {
+		t.Errorf("Last-Modified = %q; want none, the ETag alone decides", got)
+	}
+}
+
+func TestScreenWhileLiveDayIsDeleted(t *testing.T) {
+	server, _ := newTestServer(t, false, time.Date(2026, 11, 30, 11, 25, 0, 0, saigon))
+	daysDir := filepath.Join(server.dataDir, "days")
+	if err := os.MkdirAll(daysDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("2026-11-29_000500", filepath.Join(daysDir, daily.CurrentLink)); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := get(t, server.Routes(), "GET", "/screen.png", nil).Code; got != http.StatusServiceUnavailable {
+		t.Errorf("current points at a deleted folder: status %d; want 503 so the Kindle retries", got)
+	}
+}
+
 func TestScreenLowBattery(t *testing.T) {
 	server, _ := newTestServer(t, true, time.Date(2026, 11, 30, 11, 25, 0, 0, saigon))
 	handler := server.Routes()
